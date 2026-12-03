@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: balance-postgres
+    environment:
+      POSTGRES_DB: balance
+      POSTGRES_USER: balance
+      POSTGRES_PASSWORD: balance
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "balance", "-d", "balance" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  balance-service:
+    build:
+      context: .
+      dockerfile: src/main/dockerfiles/Dockerfile
+    image: mofid/balance-service
+    container_name: balance-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DB_URL=jdbc:postgresql://postgres:5432/balance
+      - DB_USERNAME=balance
+      - DB_PASSWORD=balance
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  pg_data:

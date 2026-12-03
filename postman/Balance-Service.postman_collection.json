@@ -1,0 +1,674 @@
+{
+  "info": {
+    "name": "Balance Service",
+    "description": "Postman collection for the Balance Service (Java 21 / Spring Boot / PostgreSQL).\n\nRun order: execute the **Accounts** folder first (creates the accounts), then **Balance Operations** top to bottom. The credit/replay/conflict requests share the collection variable `transactionId` and must run in that order for the idempotency assertions to hold.\n\nBase URL defaults to http://localhost:8080 — change the `baseUrl` variable if the service runs elsewhere.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "accountId",
+      "value": "acc-1"
+    },
+    {
+      "key": "sourceAccountId",
+      "value": "acc-1"
+    },
+    {
+      "key": "destinationAccountId",
+      "value": "acc-2"
+    },
+    {
+      "key": "transactionId",
+      "value": "tx-1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Accounts",
+      "description": "Account lifecycle: create accounts, query a balance, and demonstrate the 409 / 404 / 400 account error scenarios. Run this folder before Balance Operations.",
+      "item": [
+        {
+          "name": "Create Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{accountId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Creates the primary account. Re-running returns 409 ACCOUNT_ALREADY_EXISTS (covered by 'Duplicate Account Conflict')."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 Created or 409 when the account exists\", function () {",
+                  "    pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Created account has the requested id and zero balance\", function () {",
+                  "    if (pm.response.code !== 201) { return; }",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.accountId).to.eql(pm.variables.get(\"accountId\"));",
+                  "    pm.expect(json.balance).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Source Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{sourceAccountId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Creates the transfer source account."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 Created or 409 when the account exists\", function () {",
+                  "    pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Created account has the requested id and zero balance\", function () {",
+                  "    if (pm.response.code !== 201) { return; }",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.accountId).to.eql(pm.variables.get(\"sourceAccountId\"));",
+                  "    pm.expect(json.balance).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Destination Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{destinationAccountId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Creates the transfer destination account."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201 Created or 409 when the account exists\", function () {",
+                  "    pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Created account has the requested id and zero balance\", function () {",
+                  "    if (pm.response.code !== 201) { return; }",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.accountId).to.eql(pm.variables.get(\"destinationAccountId\"));",
+                  "    pm.expect(json.balance).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Balance",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/accounts/{{accountId}}/balance",
+            "description": "Reads the current balance of the primary account."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Balance response matches the requested account\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.accountId).to.eql(pm.variables.get(\"accountId\"));",
+                  "    pm.expect(json.balance).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate Account Conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{accountId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Error scenario: creating an account with an existing account_id returns 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 409 Conflict\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Error code is ACCOUNT_ALREADY_EXISTS\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"ACCOUNT_ALREADY_EXISTS\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown Account Balance",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/accounts/acc-does-not-exist/balance",
+            "description": "Error scenario: querying an account that does not exist returns 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Error code is ACCOUNT_NOT_FOUND\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"ACCOUNT_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Account Validation Failure",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "description": "Error scenario: a missing accountId fails bean validation and returns 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Error code is VALIDATION_FAILED\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Balance Operations",
+      "description": "Credits, debits and transfers with idempotency and error scenarios. Run the Accounts folder first, and keep the requests in this order: the replay and conflict requests reuse the collection variable `transactionId` set by 'Credit Account'.",
+      "item": [
+        {
+          "name": "Credit Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"{{transactionId}}\",\n  \"amount\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts/{{accountId}}/credit",
+            "description": "Credits 500 IRR with the collection's transactionId. First run returns applied=true; it also stores the resulting balance for the replay check."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Credit response shape\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.transactionId).to.eql(pm.variables.get(\"transactionId\"));",
+                  "    pm.expect(json.accountId).to.eql(pm.variables.get(\"accountId\"));",
+                  "    pm.expect(json.applied).to.be.a(\"boolean\");",
+                  "    pm.expect(json.resultingBalance).to.be.a(\"number\");",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set(\"creditResultingBalance\", pm.response.json().resultingBalance);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate Credit Replay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"{{transactionId}}\",\n  \"amount\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts/{{accountId}}/credit",
+            "description": "Idempotency scenario: the exact same transactionId + payload is replayed and must return applied=false with the ORIGINAL resulting balance (HTTP 200, no second mutation)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Replay is marked applied=false\", function () {",
+                  "    pm.expect(pm.response.json().applied).to.eql(false);",
+                  "});",
+                  "pm.test(\"Replay returns the originally stored resulting balance\", function () {",
+                  "    var stored = pm.collectionVariables.get(\"creditResultingBalance\");",
+                  "    if (stored === undefined || stored === null || stored === \"\") { return; }",
+                  "    pm.expect(pm.response.json().resultingBalance).to.eql(Number(stored));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conflicting Credit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"{{transactionId}}\",\n  \"amount\": 999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts/{{accountId}}/credit",
+            "description": "Idempotency error scenario: the same transactionId with a DIFFERENT amount returns 409 DUPLICATE_TRANSACTION_CONFLICT."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 409\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Error code is DUPLICATE_TRANSACTION_CONFLICT\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"DUPLICATE_TRANSACTION_CONFLICT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Debit Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"tx-debit-1\",\n  \"amount\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts/{{accountId}}/debit",
+            "description": "Debits 100 IRR with its own transaction id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Debit response shape\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.transactionId).to.eql(\"tx-debit-1\");",
+                  "    pm.expect(json.accountId).to.eql(pm.variables.get(\"accountId\"));",
+                  "    pm.expect(json.applied).to.be.a(\"boolean\");",
+                  "    pm.expect(json.resultingBalance).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fund Source Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"tx-fund-source\",\n  \"amount\": 1000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts/{{sourceAccountId}}/credit",
+            "description": "Credits the transfer source so the transfer below has sufficient balance."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Funding credit response shape\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.transactionId).to.eql(\"tx-fund-source\");",
+                  "    pm.expect(json.accountId).to.eql(pm.variables.get(\"sourceAccountId\"));",
+                  "    pm.expect(json.applied).to.be.a(\"boolean\");",
+                  "    pm.expect(json.resultingBalance).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transfer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"tx-transfer-1\",\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"destinationAccountId\": \"{{destinationAccountId}}\",\n  \"amount\": 200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transfers",
+            "description": "Transfers 200 IRR from source to destination account."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Transfer response shape\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.transactionId).to.eql(\"tx-transfer-1\");",
+                  "    pm.expect(json.applied).to.be.a(\"boolean\");",
+                  "    pm.expect(json.sourceResultingBalance).to.be.a(\"number\");",
+                  "    pm.expect(json.destinationResultingBalance).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same Account Transfer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"tx-transfer-same\",\n  \"sourceAccountId\": \"{{accountId}}\",\n  \"destinationAccountId\": \"{{accountId}}\",\n  \"amount\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transfers",
+            "description": "Error scenario: a transfer where source equals destination is rejected before any claim or lock (400, nothing persisted)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Error code is VALIDATION_FAILED\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Insufficient Balance Debit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"tx-debit-fail\",\n  \"amount\": 999999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts/{{accountId}}/debit",
+            "description": "Error scenario: debiting more than the available balance returns 409 and rolls back the claim row, so the transactionId can be retried."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 409\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Error code is INSUFFICIENT_BALANCE\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INSUFFICIENT_BALANCE\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Credit Unknown Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"tx-ghost\",\n  \"amount\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/accounts/acc-does-not-exist/credit",
+            "description": "Error scenario: crediting a non-existent account returns 404 and persists no claim row."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Error code is ACCOUNT_NOT_FOUND\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"ACCOUNT_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
